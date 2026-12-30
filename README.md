@@ -1,110 +1,156 @@
-# DomyHeritage Backend
 
-Backend service for **DomyHeritage** — a PropTech platform with property search, escrow-based payments, and identity verification.
 
-Built with **NestJS**, **TypeScript**, **PostgreSQL**, and **Prisma**.
+# 🏡 DomyHeritage — Full-Stack Real Estate Platform
 
-## 🏠 Overview
+A full-stack PropTech platform designed to simplify property discovery, rental applications, bookings, payments, and secure real estate transactions.
 
-DomyHeritage Backend powers the core platform: authentication, property listings, payments, and identity verification, with production-grade documentation and logging.
+\<p align="center">   \<strong>Frontend:\</strong> React · TypeScript · Vite   \<br>   \<strong>Backend:\</strong> NestJS · TypeScript · PostgreSQL · Prisma \</p>
 
-**Key features:**
-- JWT dual-token authentication with OTP email verification
-- Role-based access control (RBAC) and role-based dashboards
-- Property search, featured/trending listings
-- Paystack payment integration with HMAC webhook verification
-- Escrow state machine and transaction ledger
-- BVN/NIN identity verification
+---
+
+## 📌 Project Overview
+
+DomyHeritage is a real estate platform connecting property seekers with property owners and agents.
+
+It provides property discovery, user authentication, rental workflows, payment processing, and identity verification.
+
+This repository contains both the frontend and backend applications.
+
+## ✨ Key Features
+
+- User authentication and JWT-based authorization
+- Role-based access control (RBAC)
+- Property listings and search
+- Rental applications and booking workflows
+- Paystack payment integration
+- Escrow-based payment workflow and transaction ledger
+- BVN/NIN identity verification integration
 - Redis caching
-- Winston logging
-- Full Swagger API documentation on all endpoints
-- Rate limiting
+- Email and OTP verification
+- Swagger API documentation
+- Webhook verification and rate limiting
 
-## Getting Started
+## 🛠️ Technology Stack
+
+### Frontend
+
+- React 19
+- TypeScript
+- Vite
+- React Router
+- Axios
+- Material UI
+- Google Maps integration
+
+### Backend
+
+- Node.js
+- NestJS
+- TypeScript
+- PostgreSQL
+- Prisma ORM
+- Redis
+- Paystack
+- Winston
+- Swagger
+
+## 📂 Repository Structure
+
+```text
+domyheritage-backend/
+├── frontend/          # React + TypeScript frontend
+├── nest-backend/      # NestJS backend API
+└── README.md
+```
+
+## 🚀 Getting Started
 
 ### Prerequisites
 
-- Node.js (v18+ recommended) and npm
+- Node.js and npm
 - PostgreSQL
 - Redis
 - Git
 
-### Installation
-
-Clone the repository:
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/michael-lfc/domyheritage-backend.git
-cd domyheritage-backend/nest-backend
-cd DomyHeritage-Backend/nest-backend
+cd domyheritage-backend
 ```
 
-Install dependencies:
+### 2. Set Up the Frontend
 
 ```bash
+cd frontend
+npm install
+npm run dev
+```
+
+To build the frontend:
+
+```bash
+npm run build
+```
+
+### 3. Set Up the Backend
+
+Open another terminal from the repository root:
+
+```bash
+cd nest-backend
 npm install
 ```
 
-Create a `.env` file based on `.env.sample` and fill in the required environment variables (database connection, JWT secrets, Paystack keys, Redis connection, mail credentials, etc.).
+Create a `.env` file using `.env.sample` and configure the required environment variables.
 
-### Database setup
-
-Run Prisma migrations:
+### 4. Database Setup
 
 ```bash
 npx prisma migrate dev
-```
-
-Generate the Prisma client (if not run automatically):
-
-```bash
 npx prisma generate
 ```
 
-### Running the app
-
-Development server:
+### 5. Run the Backend
 
 ```bash
 npm run start:dev
 ```
 
-Production build:
+## 📖 API Documentation
 
-```bash
-npm run build
-npm run start:prod
-```
+Once the backend is running, access Swagger documentation at:
 
-### API Documentation
-
-Once the server is running, Swagger docs are available at:
-
-```
+```text
 http://localhost:3000/api/docs
 ```
 
-*(Update this path if your Swagger route differs.)*
+## 🧪 Testing
 
-### Running tests
+### Backend Tests
 
 ```bash
+cd nest-backend
 npm run test
 ```
 
-## Tech Stack
+### Frontend Checks
 
-- **Framework:** NestJS
-- **Language:** TypeScript
-- **Database:** PostgreSQL (via Prisma ORM)
-- **Cache:** Redis
-- **Payments:** Paystack
-- **Logging:** Winston
-- **Docs:** Swagger
+```bash
+cd frontend
+npm run lint
+npm run build
+```
 
-## Author
+## 👨‍💻 Author
 
-👤 **Michael Agwogie** ([@michael-lfc](https://github.com/michael-lfc))
+**Michael Agwogie**
 
-## 📝 License
+- GitHub: [@michael-lfc](https://github.com/michael-lfc)
+- LinkedIn: [Michael Agwogie](https://linkedin.com/in/michaelagwogie)
 
+---
+
+\<p align="center">
+&#x20; Built with ❤️ using React, NestJS, and TypeScript.
+\</p>

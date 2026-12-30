@@ -1,0 +1,10 @@
+export { default } from "./Flex";
+
+export type {
+  FlexProps,
+  FlexDirection,
+  FlexAlign,
+  FlexJustify,
+  FlexWrap,
+  FlexGap,
+} from "./Flex.types";

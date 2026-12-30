@@ -1,0 +1,46 @@
+/* Overlay that layers Google's real button over our styled face.
+   No overflow-hidden: the GIS wrapper has zero in-flow height, so clipping
+   would hide the absolutely-positioned iframe and kill the click target. */
+
+.google-auth-btn {
+  position: relative;
+  width: 100%;
+}
+
+/* Visible face: normal flow, gives the wrapper its height. */
+.google-auth-btn__face {
+  position: relative;
+  z-index: 1;
+}
+
+/* Google's real button: invisible, on top, receives the click. */
+.google-gsi-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Force BOTH the GIS wrapper div and the iframe inside it to fill the box.
+   The iframe is a grandchild, so it needs its own rule. */
+.google-gsi-overlay > div {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.google-gsi-overlay iframe {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border: 0 !important;
+}
+
+/* Mirror keyboard focus from the iframe onto the visible face. */
+.google-auth-btn:focus-within .google-auth-btn__face {
+  outline: 2px solid #4285F4;
+  outline-offset: 2px;
+}

@@ -1,0 +1,19 @@
+{
+    "development": {
+      "ENV": "HERITAGE_HAVEN_POSTGRES_DEV_URL"
+    },
+    "test": {
+      "ENV": "HERITAGE_HAVEN_POSTGRES_TEST_URL"
+    },
+    "production": {
+      "ENV": "HERITAGE_HAVEN_PROD_DB_URL"
+    },
+    "staging": {
+      "ENV": "HERITAGE_HAVEN_STAGING_DB_URL"
+    },
+    "defaultEnv": {
+      "ENV": "HERITAGE_HAVEN_NODE_ENV"
+    },
+    "sql-file": true
+  }
+  

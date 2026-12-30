@@ -1,0 +1,23 @@
+node_modules
+dist
+logs
+tmp
+config.bat
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.docker.example
+!.env.sample
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+
+# Logs and temporary files
+*.log
+.DS_Store
+

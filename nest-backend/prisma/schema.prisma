@@ -1,0 +1,1687 @@
+// ============================================================
+// DomyHeritage PropTech Super App - Final Prisma Schema v3
+// Sources: FE API + propertyModel.js + Figma + PRD stitch
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── ENUMS ──────────────────────────────────────────────────
+
+enum Role {
+  user
+  agent
+  landlord
+  tenant
+  developer
+  investor
+  admin
+}
+
+enum UserStatus {
+  active
+  suspended
+  pending
+}
+
+enum VerificationStatus {
+  pending
+  approved
+  rejected
+}
+
+enum PropertyStatus {
+  draft // saved by the lister, not yet submitted for review ("Save Draft")
+  pending
+  approved
+  rejected
+  archived
+}
+
+enum PropertyCategory {
+  buy
+  lease
+  rent
+  shortlet
+  invest
+}
+
+enum AvailabilityStatus {
+  available
+  unavailable
+  sold
+  rented
+  booked
+}
+
+enum TransactionStatus {
+  pending
+  in_escrow
+  completed
+  disputed
+  failed
+  refunded
+}
+
+enum TransactionType {
+  property_purchase
+  rent_payment
+  booking_payment
+  investment
+  subscription
+  escrow_release
+  refund
+}
+
+// ── WALLET ─────────────────────────────────────────────────
+// Direction is derived from the type: deposit, exchange_in and payment_refund
+// credit the wallet; withdrawal, exchange_out and payment debit it.
+// `amount` is always positive.
+enum WalletTransactionType {
+  deposit
+  withdrawal
+  exchange_in
+  exchange_out
+  payment // paid rent or a booking from the wallet
+  payment_refund // escrow refund of a wallet payment
+}
+
+enum WalletTransactionStatus {
+  pending
+  completed
+  failed
+  reversed
+}
+
+// ── MESSAGING ──────────────────────────────────────────────
+// Mirrors the filter tabs on the Unified Messaging Hub screen.
+enum ConversationCategory {
+  general
+  agent
+  legal
+  institutional
+}
+
+// ── GOVERNANCE ─────────────────────────────────────────────
+// The CURRENT MODE of a proposal:
+//   scheduled -> voting has not opened yet
+//   active    -> voting is open (votes can be cast and changed)
+//   approved  -> closed; the system decided it passed
+//   rejected  -> closed; the system decided it failed (or quorum was not met)
+//   cancelled -> withdrawn by its creator or an admin before the deadline
+enum ProposalStatus {
+  scheduled
+  active
+  approved
+  rejected
+  cancelled
+}
+
+enum ProposalCategory {
+  renovation
+  budget
+  liquidation
+  policy
+  other
+}
+
+enum VoteChoice {
+  approve
+  reject
+  abstain
+}
+
+enum EscrowStatus {
+  held // Initial state - funds held
+  releasing // Release initiated - waiting for Paystack
+  released // Release completed successfully
+  disputed // Buyer disputed - under review
+  refunding // Refund initiated - waiting for Paystack
+  refunded // Refund completed successfully
+  payout_failed // Payout failed - manual intervention needed
+}
+
+enum SupportStatus {
+  open
+  in_progress
+  resolved
+  closed
+}
+
+enum ViewingStatus {
+  pending
+  confirmed
+  cancelled
+  completed
+}
+
+// ── Virtual inspections ──
+// requested -> assigned -> in_progress -> submitted -> approved
+//                              ^               |
+//                              +- revision_requested
+// cancelled is possible from requested, assigned, in_progress and revision_requested.
+enum InspectionStatus {
+  requested
+  assigned
+  in_progress
+  submitted
+  revision_requested
+  approved
+  cancelled
+}
+
+enum InspectionMediaType {
+  photo
+  drone_photo
+  drone_video
+  photo_360
+}
+
+enum SellerType {
+  individual
+  agency
+}
+
+enum KycStatus {
+  pending
+  submitted
+  verified
+  rejected
+}
+
+enum KycVerificationMethod {
+  identity_number
+  document
+}
+
+enum KycDocumentPurpose {
+  primary_identity
+  proof_of_address
+}
+
+enum KycCheckType {
+  government_lookup
+  document_analysis
+  liveness
+  face_match
+  aml_screening
+  manual_review
+}
+
+enum KycCheckStatus {
+  pending
+  processing
+  passed
+  failed
+  inconclusive
+  skipped
+}
+
+enum OfferStatus {
+  pending
+  accepted
+  rejected
+  countered
+  withdrawn
+}
+
+enum BookingStatus {
+  pending
+  confirmed
+  cancelled
+  completed
+}
+
+enum NegotiationStatus {
+  open
+  agreed
+  closed
+}
+
+enum RentalApplicationStatus {
+  pending
+  approved
+  rejected
+  payment_pending
+  paid
+  cancelled
+}
+
+enum MaintenanceStatus {
+  open
+  in_progress
+  resolved
+  closed
+}
+
+enum WorkOrderStatus {
+  pending
+  assigned
+  in_progress
+  completed
+  cancelled
+}
+
+enum InvestmentStatus {
+  active
+  matured
+  withdrawn
+}
+
+enum ConstructionStatus {
+  planning
+  in_progress
+  completed
+  on_hold
+}
+
+enum DocumentType {
+  title_deed
+  survey_plan
+  certificate_of_occupancy
+  deed_of_assignment
+  power_of_attorney
+  other
+  governors_consent
+  allocation_letter
+  registered_title
+  proof_of_payment
+  proof_of_funds
+  identification_document
+  signed_agreement
+  application_document
+  transaction_receipt
+}
+
+enum DocumentStatus {
+  pending
+  verified
+  rejected
+  revoked
+}
+
+// ── Property investment enums (merged) ─────────────────────
+
+enum PropertyValuationSource {
+  owner_estimate
+  professional_valuation
+  sale_price
+}
+
+enum PropertyExpenseCategory {
+  maintenance
+  property_tax
+  insurance
+  agency_fee
+  utilities
+  service_charge
+  legal
+  other
+}
+
+// ── USER ───────────────────────────────────────────────────
+
+model User {
+  id             String     @id @default(uuid()) @db.Uuid
+  first_name     String
+  last_name      String
+  email          String     @unique
+  password_hash  String
+  role           Role       @default(user)
+  status         UserStatus @default(pending)
+  is_verified    Boolean    @default(false)
+  phone_verified Boolean    @default(false) // ✅ ADDED - Phone verification status
+  terms_accepted Boolean    @default(false)
+  google_id      String?    @unique
+  user_otp       String?
+  otp_expires    DateTime?
+  avatar         String?
+  phone          String?    @unique
+
+  // ── Profile fields
+  date_of_birth   DateTime?
+  gender          String?
+  nationality     String?
+  state_of_origin String?
+  address         String?
+  city            String?
+  state           String?
+  country         String?   @default("Nigeria")
+  bio             String?
+
+  // ── KYC fields
+  bvn                     String?                @unique // DEPRECATED: legacy plain text, emptied by scripts/migrate-kyc-identity.ts
+  nin                     String?                @unique // DEPRECATED: same
+  bvn_hash                String?                @unique // HMAC-SHA256 of the BVN
+  bvn_last4               String?
+  nin_hash                String?                @unique // HMAC-SHA256 of the NIN
+  nin_last4               String?
+  kyc_status              KycStatus              @default(pending)
+  kyc_verification_method KycVerificationMethod?
+  kyc_verified_at         DateTime?
+
+  // ── Agent/Developer fields
+  agency_name      String?
+  agency_address   String?
+  years_experience Int?
+  license_number   String?
+
+  // ── Bank Details (All fields directly on User)
+  bank_name                      String?
+  bank_account_number            String?
+  bank_account_name              String?
+  bank_code                      String?
+  paystack_recipient_code        String?
+  paystack_subaccount_code       String?
+  bank_verified_at               DateTime?
+  bank_verification_status       VerificationStatus? @default(pending)
+  bank_branch                    String?
+  bank_address                   String?
+  swift_code                     String?
+  iban                           String?
+  bank_verification_attempts     Int?                @default(0)
+  last_bank_verification_request DateTime?
+
+  // ── 🆕 Deletion tracking fields
+  is_deleted     Boolean   @default(false)
+  deleted_at     DateTime?
+  original_email String? // Store original email before deletion
+
+  // ── Existing relations
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  properties             Property[]
+  favorites              Favorite[]
+  transactions           Transaction[]
+  subscription           Subscription?
+  support_tickets        SupportTicket[]
+  reviews                Review[]
+  notifications          Notification[]
+  viewings               ViewingSchedule[]
+  inspections_requested  Inspection[]           @relation("inspection_requester")
+  inspections_assigned   Inspection[]           @relation("inspection_inspector")
+  newsletter             Newsletter?
+  refresh_tokens         RefreshToken[]
+  security_activities    SecurityActivity[]     // 🆕 NEW relation
+  verification_documents VerificationDocument[]
+  kyc_checks             KycCheck[]
+  kyc_sdk_sessions       KycSdkSession[]
+  offers                 Offer[]
+  negotiations_as_tenant PropertyNegotiation[] @relation("NegotiationTenant")
+  negotiations_as_landlord PropertyNegotiation[] @relation("NegotiationLandlord")
+  negotiation_messages   NegotiationMessage[] @relation("NegotiationMessageSender")
+  bookings               Booking[]
+  investments            Investment[]
+  maintenance_tickets    MaintenanceTicket[]
+  work_orders            WorkOrder[]
+  wallets                DigitalWallet[]
+  wallet_transactions    WalletTransaction[]
+  conversation_participations ConversationParticipant[]
+  sent_messages          Message[]              @relation("MessageSender")
+  governance_proposals   GovernanceProposal[]
+  proposal_votes         ProposalVote[]
+  proposal_vote_logs     ProposalVoteLog[]
+  document_vault         DocumentVault[]
+  lease_documents        LeaseDocument[]
+  rent_payments          RentPayment[]
+  rental_applications    RentalApplication[] @relation("RentalApplicant")
+  rental_applications_as_landlord RentalApplication[] @relation("RentalLandlord")
+  managed_properties     Property[]             @relation("LandlordProperties")
+  tenants                TenantProfile[]        @relation("LandlordTenants")
+  tenant_profile         TenantProfile?         @relation("TenantUser")
+
+  // ── 🆕 New relations for deletion features
+  deleted_emails          DeletedEmail[]
+  audit_logs_admin        AuditLog[]        @relation("admin_audit")
+  audit_logs_user         AuditLog[]        @relation("user_audit")
+  deletion_requests       DeletionRequest[]
+  deletion_requests_admin DeletionRequest[] @relation("admin_deletion")
+  retained_identities     RetainedIdentity[]
+
+  @@map("users")
+}
+
+// ── REFRESH TOKEN / ACTIVE SESSIONS ─────────────────────────
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  user_id      String    @db.Uuid
+  session_id   String    @default(uuid()) @db.Uuid
+  token_hash   String    @unique
+  device_name  String?
+  user_agent   String?
+  ip_address   String?   @db.Inet
+  is_trusted   Boolean   @default(false)
+  created_at   DateTime  @default(now())
+  last_used_at DateTime  @default(now())
+  expires_at   DateTime
+  revoked_at   DateTime?
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, session_id])
+  @@index([user_id, expires_at])
+  @@index([expires_at])
+  @@map("refresh_tokens")
+}
+
+// ── SECURITY ACTIVITY ──────────────────────────────────────
+// 🆕 NEW model
+
+model SecurityActivity {
+  id           String   @id @default(uuid()) @db.Uuid
+  user_id      String   @db.Uuid
+  event_type   String
+  status       String   @default("SUCCESS")
+  description  String
+  ip_address   String?  @db.Inet
+  user_agent   String?
+  session_id   String?  @db.Uuid
+  metadata     Json?
+  occurred_at  DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, occurred_at])
+  @@index([user_id, event_type, occurred_at])
+  @@map("security_activity")
+}
+
+// ── VERIFICATION DOCUMENT ──────────────────────────────────
+
+model VerificationDocument {
+  id                    String             @id @default(uuid()) @db.Uuid
+  user_id               String             @db.Uuid
+  document_type         String
+  document_purpose      KycDocumentPurpose @default(primary_identity)
+  // Legacy public link (old uploads) or the "bvn:****1234" placeholder for BVN/NIN
+  // records. New document uploads leave this null and use the storage_* fields.
+  document_url          String?
+  // Private (authenticated) Cloudinary asset. Never expose these to clients.
+  storage_object_id     String?
+  storage_format        String?
+  storage_resource_type String?
+  mime_type             String?
+  file_size             Int?
+  // Private authenticated Cloudinary copy of the selfie used for KYC checks.
+  selfie_storage_object_id     String?
+  selfie_storage_format        String?
+  selfie_storage_resource_type String?
+  selfie_mime_type             String?
+  selfie_file_size             Int?
+  status                VerificationStatus @default(pending)
+  rejection_reason      String?
+  reviewed_by           String?            @db.Uuid
+  reviewed_at           DateTime?
+  created_at            DateTime           @default(now())
+
+  user       User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  kyc_checks KycCheck[]
+
+  @@index([user_id])
+  @@index([user_id, document_purpose])
+  @@map("verification_documents")
+}
+
+// Provider checks are persisted separately from uploaded files so a KYC case
+// can combine document analysis, liveness, face matching and optional AML.
+// Never store raw provider payloads that contain document images or secrets.
+model KycCheck {
+  id                       String         @id @default(uuid()) @db.Uuid
+  user_id                  String         @db.Uuid
+  verification_document_id String?        @db.Uuid
+  type                     KycCheckType
+  status                   KycCheckStatus @default(pending)
+  provider                 String?
+  provider_reference       String?
+  issuing_country          String?
+  document_type            String?
+  identity_hash            String?        @unique
+  result                   Json?
+  review_reason            String?
+  reviewed_by              String?        @db.Uuid
+  created_at               DateTime       @default(now())
+  updated_at               DateTime       @updatedAt
+
+  user                  User                  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  verification_document VerificationDocument? @relation(fields: [verification_document_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, type, status])
+  @@index([verification_document_id])
+  @@map("kyc_checks")
+}
+
+// User-bound SDK workflow sessions. session_reference is generated by DomyHeritage;
+// provider_session_id is populated only for Youverify liveness sessions.
+model KycSdkSession {
+  id                  String    @id @default(uuid()) @db.Uuid
+  user_id             String    @db.Uuid
+  kind                String
+  provider            String
+  session_reference   String    @unique
+  provider_session_id String?   @unique
+  status              String    @default("issued")
+  expires_at          DateTime
+  completed_at        DateTime?
+  created_at          DateTime  @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, kind, status])
+  @@map("kyc_sdk_sessions")
+}
+
+// ── PROPERTY ───────────────────────────────────────────────
+
+model Property {
+  id                 String           @id @default(uuid()) @db.Uuid
+  user_id            String           @db.Uuid
+  landlord_id        String?          @db.Uuid
+  property_title     String
+  property_type      String
+  property_category  PropertyCategory @default(buy)
+  price              Decimal          @db.Decimal(18, 2)
+  currency           String           @default("NGN")
+  price_usd          Decimal?         @db.Decimal(18, 2)
+  price_includes_tax Boolean          @default(false)
+  address            String
+  city               String
+  state              String
+
+  // ── GEOLOCATION ──
+  latitude          Float?
+  longitude         Float?
+  google_place_id   String?
+  formatted_address String?
+
+  country                    String             @default("Nigeria")
+  country_code               String             @default("NG") @db.VarChar(2)
+  land_size                  String?
+  bedrooms                   Int?
+  bathrooms                  Int?
+  parking_spaces             Int?
+  property_condition         String?
+  interior_features          String[]
+  outdoor_recreation_spaces  String[]
+  power_security             String[]
+  parking_accessibility      String[]
+  connectivity_entertainment String[]
+  others                     String[]
+  property_description       String
+  virtual_tour               String?
+  floor_plan                 String?
+  ownership_proof            String?
+  inspection_approval        Boolean            @default(false)
+  agency_fee                 Decimal?           @db.Decimal(18, 2)
+  seller_type                SellerType?
+  proof_of_authorization     String?
+  seller_full_name           String?
+  seller_phone_number        String?
+  seller_email               String?
+  status                     PropertyStatus     @default(pending)
+  availability_status        AvailabilityStatus @default(available)
+  is_verified                Boolean            @default(false)
+  view_count                 Int                @default(0)
+  is_shortlet                Boolean            @default(false)
+  shortlet_price_per_night   Decimal?           @db.Decimal(18, 2)
+  is_fractional              Boolean            @default(false)
+  total_shares               Int?
+  price_per_share            Decimal?           @db.Decimal(18, 2)
+  created_at                 DateTime           @default(now())
+  updated_at                 DateTime           @updatedAt
+
+  user            User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  landlord        User?               @relation("LandlordProperties", fields: [landlord_id], references: [id])
+  favorites       Favorite[]
+  transactions    Transaction[]
+  reviews         Review[]
+  viewings        ViewingSchedule[]
+  inspections     Inspection[]
+  images          PropertyImage[]
+  amenities       PropertyAmenity[]
+  offers          Offer[]
+  negotiations    PropertyNegotiation[]
+  bookings        Booking[]
+  investments     Investment[]
+  governance_proposals GovernanceProposal[]
+  maintenance     MaintenanceTicket[]
+  document_vault  DocumentVault[]
+  construction    Construction?
+  tenant_profiles TenantProfile[]
+  rental_applications RentalApplication[]
+
+  // ── Property investment relations (merged) ──
+  property_valuations PropertyValuation[]
+  property_expenses   PropertyExpense[]
+  property_income     PropertyIncome[]
+
+  @@index([user_id])
+  @@index([status])
+  @@index([property_category])
+  @@index([city])
+  @@index([state])
+  @@index([is_verified])
+  @@index([availability_status])
+  @@index([is_shortlet])
+  @@index([is_fractional])
+  @@index([latitude, longitude])
+  @@index([country_code])
+  @@index([country_code, latitude, longitude])
+  @@map("properties")
+}
+
+// ── PROPERTY VALUATION (merged) ────────────────────────────
+
+model PropertyValuation {
+  id          String                  @id @default(uuid()) @db.Uuid
+  property_id String?                 @db.Uuid
+  value       Decimal                 @db.Decimal(18, 2)
+  currency    String                  @default("NGN") @db.VarChar(3)
+  valued_on   DateTime                @db.Date
+  source      PropertyValuationSource
+  notes       String?
+  recorded_by String                  @db.Uuid
+  created_at  DateTime                @default(now())
+
+  property Property? @relation(fields: [property_id], references: [id], onDelete: SetNull)
+
+  @@index([property_id, valued_on])
+  @@index([property_id, currency])
+  @@map("property_valuations")
+}
+
+// ── PROPERTY EXPENSE (merged) ──────────────────────────────
+
+model PropertyExpense {
+  id          String                  @id @default(uuid()) @db.Uuid
+  property_id String?                 @db.Uuid
+  category    PropertyExpenseCategory
+  amount      Decimal                 @db.Decimal(18, 2)
+  currency    String                  @default("NGN") @db.VarChar(3)
+  incurred_on DateTime                @db.Date
+  description String?
+  recorded_by String                  @db.Uuid
+  created_at  DateTime                @default(now())
+
+  property Property? @relation(fields: [property_id], references: [id], onDelete: SetNull)
+
+  @@index([property_id, incurred_on])
+  @@index([property_id, currency])
+  @@map("property_expenses")
+}
+
+// ── PROPERTY INCOME (merged) ───────────────────────────────
+
+model PropertyIncome {
+  id           String   @id @default(uuid()) @db.Uuid
+  property_id  String?  @db.Uuid
+  amount       Decimal  @db.Decimal(18, 2)
+  currency     String   @default("NGN") @db.VarChar(3)
+  received_on  DateTime @db.Date
+  period_start DateTime @db.Date
+  period_end   DateTime @db.Date
+  tenant_name  String?
+  notes        String?
+  recorded_by  String   @db.Uuid
+  created_at   DateTime @default(now())
+
+  property Property? @relation(fields: [property_id], references: [id], onDelete: SetNull)
+
+  @@index([property_id, received_on])
+  @@index([property_id, period_start, period_end])
+  @@index([property_id, currency])
+  @@map("property_income")
+}
+
+// ── PROPERTY IMAGE ─────────────────────────────────────────
+
+model PropertyImage {
+  id          String   @id @default(uuid()) @db.Uuid
+  property_id String   @db.Uuid
+  image_url   String
+  is_primary  Boolean  @default(false)
+  created_at  DateTime @default(now())
+
+  property Property @relation(fields: [property_id], references: [id], onDelete: Cascade)
+
+  @@index([property_id])
+  @@map("property_images")
+}
+
+// ── AMENITY ────────────────────────────────────────────────
+
+model Amenity {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String   @unique
+  created_at DateTime @default(now())
+
+  properties PropertyAmenity[]
+
+  @@map("amenities")
+}
+
+// ── PROPERTY AMENITY (junction) ────────────────────────────
+
+model PropertyAmenity {
+  property_id String @db.Uuid
+  amenity_id  String @db.Uuid
+
+  property Property @relation(fields: [property_id], references: [id], onDelete: Cascade)
+  amenity  Amenity  @relation(fields: [amenity_id], references: [id], onDelete: Cascade)
+
+  @@id([property_id, amenity_id])
+  @@map("property_amenities")
+}
+
+// ── OFFER ──────────────────────────────────────────────────
+
+model Offer {
+  id              String      @id @default(uuid()) @db.Uuid
+  user_id         String      @db.Uuid
+  property_id     String      @db.Uuid
+  negotiation_id  String?     @db.Uuid
+  parent_offer_id String?     @db.Uuid
+  amount          Decimal     @db.Decimal(18, 2)
+  currency        String      @default("NGN")
+  status          OfferStatus @default(pending)
+  message         String?
+  expires_at      DateTime?
+  created_at      DateTime    @default(now())
+  updated_at      DateTime    @updatedAt
+
+  user          User                 @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  property      Property             @relation(fields: [property_id], references: [id], onDelete: Cascade)
+  negotiation   PropertyNegotiation? @relation(fields: [negotiation_id], references: [id], onDelete: Restrict)
+  parent_offer  Offer?               @relation("OfferCounterChain", fields: [parent_offer_id], references: [id], onDelete: SetNull)
+  counter_offers Offer[]             @relation("OfferCounterChain")
+
+  @@index([user_id])
+  @@index([property_id])
+  @@index([negotiation_id, status])
+  @@index([parent_offer_id])
+  @@index([status])
+  @@map("offers")
+}
+
+model PropertyNegotiation {
+  id            String            @id @default(uuid()) @db.Uuid
+  property_id   String            @db.Uuid
+  tenant_id     String            @db.Uuid
+  landlord_id   String            @db.Uuid
+  status        NegotiationStatus @default(open)
+  agreed_amount Decimal?          @db.Decimal(18, 2)
+  currency      String            @default("NGN")
+  agreed_at     DateTime?
+  created_at    DateTime          @default(now())
+  updated_at    DateTime          @updatedAt
+
+  property          Property             @relation(fields: [property_id], references: [id], onDelete: Restrict)
+  tenant            User                 @relation("NegotiationTenant", fields: [tenant_id], references: [id], onDelete: Restrict)
+  landlord          User                 @relation("NegotiationLandlord", fields: [landlord_id], references: [id], onDelete: Restrict)
+  offers            Offer[]
+  messages          NegotiationMessage[]
+  rental_applications RentalApplication[]
+
+  @@unique([property_id, tenant_id])
+  @@index([tenant_id, status])
+  @@index([landlord_id, status])
+  @@map("property_negotiations")
+}
+
+model NegotiationMessage {
+  id              String   @id @default(uuid()) @db.Uuid
+  negotiation_id  String   @db.Uuid
+  sender_id       String   @db.Uuid
+  body            String   @db.Text
+  created_at      DateTime @default(now())
+  read_at         DateTime?
+
+  negotiation PropertyNegotiation @relation(fields: [negotiation_id], references: [id], onDelete: Cascade)
+  sender      User                 @relation("NegotiationMessageSender", fields: [sender_id], references: [id], onDelete: Restrict)
+
+  @@index([negotiation_id, created_at])
+  @@index([sender_id, read_at])
+  @@map("negotiation_messages")
+}
+
+// ── BOOKING (Shortlet) ─────────────────────────────────────
+
+model Booking {
+  id           String        @id @default(uuid()) @db.Uuid
+  user_id      String        @db.Uuid
+  property_id  String        @db.Uuid
+  check_in     DateTime
+  check_out    DateTime
+  guests       Int           @default(1)
+  total_amount Decimal       @db.Decimal(18, 2)
+  currency     String        @default("NGN")
+  status       BookingStatus @default(pending)
+  notes        String?
+  created_at   DateTime      @default(now())
+  updated_at   DateTime      @updatedAt
+
+  user         User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  property     Property      @relation(fields: [property_id], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([user_id])
+  @@index([property_id])
+  @@index([status])
+  @@map("bookings")
+}
+
+// ── RENTAL APPLICATION ──────────────────────────────────────
+
+model RentalApplication {
+  id             String                  @id @default(uuid()) @db.Uuid
+  applicant_id   String                  @db.Uuid
+  landlord_id    String                  @db.Uuid
+  property_id    String                  @db.Uuid
+  negotiation_id String?                 @db.Uuid
+  listed_price   Decimal                 @db.Decimal(18, 2)
+  currency       String                  @default("NGN")
+  status         RentalApplicationStatus @default(pending)
+  reviewed_at    DateTime?
+  rejection_reason String?
+  paid_at        DateTime?
+  created_at     DateTime                @default(now())
+  updated_at     DateTime                @updatedAt
+
+  applicant User       @relation("RentalApplicant", fields: [applicant_id], references: [id], onDelete: Restrict)
+  landlord  User       @relation("RentalLandlord", fields: [landlord_id], references: [id], onDelete: Restrict)
+  property  Property   @relation(fields: [property_id], references: [id], onDelete: Restrict)
+  negotiation PropertyNegotiation? @relation(fields: [negotiation_id], references: [id], onDelete: Restrict)
+  transactions Transaction[]
+
+  @@index([applicant_id, status])
+  @@index([landlord_id, status])
+  @@index([property_id, status])
+  @@index([negotiation_id])
+  @@map("rental_applications")
+}
+
+// ── TENANT PROFILE ─────────────────────────────────────────
+
+model TenantProfile {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenant_id    String   @unique @db.Uuid
+  landlord_id  String   @db.Uuid
+  property_id  String   @db.Uuid
+  lease_start  DateTime
+  lease_end    DateTime
+  monthly_rent Decimal  @db.Decimal(18, 2)
+  currency     String   @default("NGN")
+  is_active    Boolean  @default(true)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  tenant   User     @relation("TenantUser", fields: [tenant_id], references: [id])
+  landlord User     @relation("LandlordTenants", fields: [landlord_id], references: [id])
+  property Property @relation(fields: [property_id], references: [id])
+
+  @@index([tenant_id])
+  @@index([landlord_id])
+  @@index([property_id])
+  @@map("tenant_profiles")
+}
+
+// ── RENT PAYMENT ───────────────────────────────────────────
+
+model RentPayment {
+  id         String            @id @default(uuid()) @db.Uuid
+  tenant_id  String            @db.Uuid
+  amount     Decimal           @db.Decimal(18, 2)
+  currency   String            @default("NGN")
+  status     TransactionStatus @default(pending)
+  due_date   DateTime
+  paid_at    DateTime?
+  reference  String            @unique
+  created_at DateTime          @default(now())
+
+  tenant User @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id])
+  @@index([status])
+  @@map("rent_payments")
+}
+
+// ── LEASE DOCUMENT ─────────────────────────────────────────
+
+model LeaseDocument {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenant_id    String    @db.Uuid
+  document_url String
+  signed       Boolean   @default(false)
+  signed_at    DateTime?
+  expires_at   DateTime?
+  created_at   DateTime  @default(now())
+
+  tenant User @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id])
+  @@map("lease_documents")
+}
+
+// ── MAINTENANCE TICKET ─────────────────────────────────────
+
+model MaintenanceTicket {
+  id          String            @id @default(uuid()) @db.Uuid
+  tenant_id   String            @db.Uuid
+  property_id String            @db.Uuid
+  title       String
+  description String
+  status      MaintenanceStatus @default(open)
+  images      String[]
+  created_at  DateTime          @default(now())
+  updated_at  DateTime          @updatedAt
+
+  tenant   User     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [property_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id])
+  @@index([property_id])
+  @@index([status])
+  @@map("maintenance_tickets")
+}
+
+// ── WORK ORDER ─────────────────────────────────────────────
+
+model WorkOrder {
+  id          String          @id @default(uuid()) @db.Uuid
+  user_id     String          @db.Uuid
+  property_id String?         @db.Uuid
+  title       String
+  description String
+  status      WorkOrderStatus @default(pending)
+  priority    String          @default("medium")
+  assigned_to String?
+  due_date    DateTime?
+  created_at  DateTime        @default(now())
+  updated_at  DateTime        @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([status])
+  @@map("work_orders")
+}
+
+// ── INVESTMENT ─────────────────────────────────────────────
+
+model Investment {
+  id            String           @id @default(uuid()) @db.Uuid
+  user_id       String           @db.Uuid
+  property_id   String?          @db.Uuid
+  shares        Int
+  amount        Decimal          @db.Decimal(18, 2)
+  currency      String           @default("NGN")
+  status        InvestmentStatus @default(active)
+  returns       Decimal?         @db.Decimal(18, 2)
+  maturity_date DateTime?
+  created_at    DateTime         @default(now())
+  updated_at    DateTime         @updatedAt
+
+  user     User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [property_id], references: [id], onDelete: SetNull)
+
+  @@index([user_id])
+  @@index([property_id])
+  @@index([status])
+  @@map("investments")
+}
+
+// ── DIGITAL WALLET ─────────────────────────────────────────
+
+// One wallet row per user per currency (e.g. an NGN wallet and a USD wallet).
+model DigitalWallet {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  balance    Decimal  @default(0) @db.Decimal(18, 2)
+  currency   String   @default("NGN")
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user    User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  entries WalletTransaction[]
+
+  @@unique([user_id, currency])
+  @@index([user_id])
+  @@map("digital_wallets")
+}
+
+// Ledger of every movement of money in or out of a wallet.
+model WalletTransaction {
+  id              String                  @id @default(uuid()) @db.Uuid
+  wallet_id       String                  @db.Uuid
+  user_id         String                  @db.Uuid
+  type            WalletTransactionType
+  status          WalletTransactionStatus @default(pending)
+  amount          Decimal                 @db.Decimal(18, 2)
+  fee             Decimal                 @default(0) @db.Decimal(18, 2)
+  currency        String
+  balance_after   Decimal?                @db.Decimal(18, 2)
+  reference       String                  @unique
+  group_reference String? // links the two legs of one currency exchange
+  description     String?
+  failure_reason  String?
+  metadata        Json?
+  completed_at    DateTime?
+  created_at      DateTime                @default(now())
+  updated_at      DateTime                @updatedAt
+
+  wallet DigitalWallet @relation(fields: [wallet_id], references: [id], onDelete: Restrict)
+  user   User          @relation(fields: [user_id], references: [id], onDelete: Restrict)
+
+  @@index([user_id, created_at])
+  @@index([wallet_id, created_at])
+  @@index([user_id, type, status])
+  @@index([group_reference])
+  @@map("wallet_transactions")
+}
+
+// ── MESSAGING (user-to-user chat) ──────────────────────────
+
+model Conversation {
+  id              String               @id @default(uuid()) @db.Uuid
+  category        ConversationCategory @default(general)
+  subject         String?
+  reference       String? // free-text reference shown in the thread header, e.g. FRAC-8829-A
+  // Sorted "userA:userB" key. Unique, so two people only ever have one direct thread.
+  direct_key      String?              @unique
+  last_message_at DateTime             @default(now())
+  created_at      DateTime             @default(now())
+  updated_at      DateTime             @updatedAt
+
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@index([last_message_at])
+  @@index([category])
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  id              String    @id @default(uuid()) @db.Uuid
+  conversation_id String    @db.Uuid
+  user_id         String    @db.Uuid
+  last_read_at    DateTime?
+  joined_at       DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([conversation_id, user_id])
+  @@index([user_id])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id              String   @id @default(uuid()) @db.Uuid
+  conversation_id String   @db.Uuid
+  sender_id       String   @db.Uuid
+  body            String   @db.Text
+  // [{ url, name, size_bytes, mime_type }] for files shared in the thread
+  attachments     Json?
+  created_at      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  sender       User         @relation("MessageSender", fields: [sender_id], references: [id], onDelete: Restrict)
+
+  @@index([conversation_id, created_at])
+  @@index([sender_id])
+  @@map("messages")
+}
+
+// ── GOVERNANCE (property-level voting) ─────────────────────
+
+// A proposal is always attached to ONE property, so every decision has a record
+// of the asset it was about. Voting power = the voter's shares in that property.
+model GovernanceProposal {
+  id          String           @id @default(uuid()) @db.Uuid
+  reference   String           @unique // e.g. PROP-2026-A7K9
+  property_id String           @db.Uuid
+  created_by  String           @db.Uuid
+  title       String
+  description String           @db.Text
+  category    ProposalCategory @default(other)
+  documents   Json? // [{ url, name }] supporting files kept with the record
+  status      ProposalStatus   @default(active)
+
+  starts_at DateTime
+  ends_at   DateTime // the deadline: votes can be changed until this moment
+
+  // Rules the system applies automatically when the deadline passes
+  quorum_percent             Decimal @default(50) @db.Decimal(5, 2) // minimum share of voting power that must vote
+  approval_threshold_percent Decimal @default(50) @db.Decimal(5, 2) // share of approve votes (approve + reject) needed to pass
+
+  // Total voting power (shares) that existed when the proposal was created
+  total_voting_power Int
+
+  // Filled in by the system when voting closes
+  yes_power             Int?
+  no_power              Int?
+  abstain_power         Int?
+  participation_percent Decimal? @db.Decimal(6, 2)
+  approval_percent      Decimal? @db.Decimal(6, 2)
+  outcome_reason        String?
+  decided_at            DateTime?
+  cancelled_at          DateTime?
+  cancel_reason         String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  property  Property          @relation(fields: [property_id], references: [id], onDelete: Restrict)
+  creator   User              @relation(fields: [created_by], references: [id], onDelete: Restrict)
+  votes     ProposalVote[]
+  vote_logs ProposalVoteLog[]
+
+  @@index([property_id, status])
+  @@index([status, ends_at])
+  @@map("governance_proposals")
+}
+
+// The CURRENT vote of one user on one proposal (changing a vote updates this row).
+model ProposalVote {
+  id           String     @id @default(uuid()) @db.Uuid
+  proposal_id  String     @db.Uuid
+  user_id      String     @db.Uuid
+  choice       VoteChoice
+  weight       Int // the voter's shares in the property when they voted
+  receipt_hash String // fingerprint of this vote, shown as the confirmation receipt
+  change_count Int        @default(0)
+  created_at   DateTime   @default(now())
+  updated_at   DateTime   @updatedAt
+
+  proposal GovernanceProposal @relation(fields: [proposal_id], references: [id], onDelete: Cascade)
+  user     User               @relation(fields: [user_id], references: [id], onDelete: Restrict)
+
+  @@unique([proposal_id, user_id])
+  @@index([proposal_id, choice])
+  @@index([user_id])
+  @@map("proposal_votes")
+}
+
+// Append-only history: every cast and every change, kept as the audit record.
+model ProposalVoteLog {
+  id           String     @id @default(uuid()) @db.Uuid
+  proposal_id  String     @db.Uuid
+  user_id      String     @db.Uuid
+  choice       VoteChoice
+  previous     VoteChoice?
+  weight       Int
+  receipt_hash String
+  created_at   DateTime   @default(now())
+
+  proposal GovernanceProposal @relation(fields: [proposal_id], references: [id], onDelete: Cascade)
+  user     User               @relation(fields: [user_id], references: [id], onDelete: Restrict)
+
+  @@index([proposal_id, created_at])
+  @@index([user_id])
+  @@map("proposal_vote_logs")
+}
+
+// ── DOCUMENT VAULT ─────────────────────────────────────────
+
+model DocumentVault {
+  id                    String         @id @default(uuid()) @db.Uuid
+  user_id               String         @db.Uuid
+  property_id           String?        @db.Uuid
+  document_name         String
+  document_type         DocumentType
+  // Legacy public URL. New documents use private Cloudinary storage_object_id.
+  document_url          String?
+  storage_object_id     String?
+  storage_format        String?
+  storage_resource_type String?
+  mime_type             String?
+  file_size             Int?
+  qr_code               String?
+  qr_token              String?        @unique
+  is_verified           Boolean        @default(false)
+  verified_at           DateTime?
+  verified_by           String?        @db.Uuid
+  status                DocumentStatus @default(pending)
+  status_reason         String?
+  status_changed_at     DateTime?
+  status_changed_by     String?        @db.Uuid
+  created_at            DateTime       @default(now())
+  updated_at            DateTime       @updatedAt
+
+  user     User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [property_id], references: [id])
+
+  @@index([user_id])
+  @@index([property_id])
+  @@index([status])
+  @@map("document_vault")
+}
+
+// ── CONSTRUCTION ───────────────────────────────────────────
+
+model Construction {
+  id           String             @id @default(uuid()) @db.Uuid
+  property_id  String             @unique @db.Uuid
+  developer_id String             @db.Uuid
+  title        String
+  description  String?
+  status       ConstructionStatus @default(planning)
+  progress     Int                @default(0)
+  start_date   DateTime?
+  end_date     DateTime?
+  images       String[]
+  created_at   DateTime           @default(now())
+  updated_at   DateTime           @updatedAt
+
+  property Property @relation(fields: [property_id], references: [id], onDelete: Cascade)
+
+  @@index([developer_id])
+  @@map("constructions")
+}
+
+// ── TRANSACTION ────────────────────────────────────────────
+
+model Transaction {
+  id          String            @id @default(uuid()) @db.Uuid
+  reference   String            @unique
+  amount      Decimal           @db.Decimal(18, 2)
+  currency    String            @default("NGN")
+  status      TransactionStatus @default(pending)
+  type        TransactionType
+  user_id     String            @db.Uuid
+  property_id String?           @db.Uuid
+  rental_application_id String?  @db.Uuid
+  booking_id  String?           @db.Uuid
+  disputed_at DateTime?
+  refund_status String?
+  paystack_refund_id String?
+  refund_requested_at DateTime?
+  refund_processed_at DateTime?
+  refund_failure_reason String?
+  refund_attempts Int @default(0)
+  metadata    Json?
+  created_at  DateTime          @default(now())
+  updated_at  DateTime          @updatedAt
+
+  user     User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  property Property? @relation(fields: [property_id], references: [id])
+  rental_application RentalApplication? @relation(fields: [rental_application_id], references: [id], onDelete: Restrict)
+  booking  Booking?  @relation(fields: [booking_id], references: [id], onDelete: Restrict)
+  escrow   Escrow?
+
+  @@index([user_id])
+  @@index([status])
+  @@index([reference])
+  @@index([rental_application_id])
+  @@index([booking_id])
+  @@map("transactions")
+}
+
+// ── ESCROW ─────────────────────────────────────────────────
+
+model Escrow {
+  id             String       @id @default(uuid()) @db.Uuid
+  transaction_id String       @unique @db.Uuid
+  status         EscrowStatus @default(held)
+  released_at    DateTime?
+  created_at     DateTime     @default(now())
+
+  transaction Transaction @relation(fields: [transaction_id], references: [id], onDelete: Cascade)
+
+  @@map("escrows")
+}
+
+// ── FAVORITE ───────────────────────────────────────────────
+
+model Favorite {
+  id          String   @id @default(uuid()) @db.Uuid
+  user_id     String   @db.Uuid
+  property_id String   @db.Uuid
+  created_at  DateTime @default(now())
+
+  user     User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [property_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, property_id])
+  @@index([user_id])
+  @@map("favorites")
+}
+
+// ── PLAN ───────────────────────────────────────────────────
+
+model Plan {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String
+  description      String
+  price            Decimal  @db.Decimal(18, 2)
+  currency         String   @default("NGN")
+  duration         String
+  features         String[]
+  properties_limit Int
+  listing_duration Int
+  media_uploads    Int
+  inquiries        Int
+  exposure         String
+  email_support    Boolean  @default(false)
+  is_active        Boolean  @default(true)
+  deleted_at       DateTime?
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+// ── SUBSCRIPTION ───────────────────────────────────────────
+
+model Subscription {
+  id         String    @id @default(uuid()) @db.Uuid
+  user_id    String    @unique @db.Uuid
+  plan_id    String    @db.Uuid
+  reference  String    @unique
+  is_active  Boolean   @default(false)
+  expires_at DateTime?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [plan_id], references: [id])
+
+  @@index([user_id])
+  @@map("subscriptions")
+}
+
+// ── SUPPORT TICKET ─────────────────────────────────────────
+
+model SupportTicket {
+  id                String        @id @default(uuid()) @db.Uuid
+  email             String
+  issue_title       String
+  issue_description String
+  status            SupportStatus @default(open)
+  user_id           String?       @db.Uuid
+  created_at        DateTime      @default(now())
+  updated_at        DateTime      @updatedAt
+
+  user User? @relation(fields: [user_id], references: [id])
+
+  @@index([user_id])
+  @@index([status])
+  @@map("support_tickets")
+}
+
+// ── REVIEW ─────────────────────────────────────────────────
+
+model Review {
+  id          String   @id @default(uuid()) @db.Uuid
+  user_id     String   @db.Uuid
+  property_id String   @db.Uuid
+  rating      Float
+  comment     String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  user     User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [property_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, property_id])
+  @@index([property_id])
+  @@index([user_id])
+  @@map("reviews")
+}
+
+// ── VIEWING SCHEDULE ───────────────────────────────────────
+
+model ViewingSchedule {
+  id             String        @id @default(uuid()) @db.Uuid
+  user_id        String        @db.Uuid
+  property_id    String        @db.Uuid
+  scheduled_date DateTime
+  status         ViewingStatus @default(pending)
+  notes          String?
+  created_at     DateTime      @default(now())
+  updated_at     DateTime      @updatedAt
+
+  user     User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [property_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([property_id])
+  @@map("viewing_schedules")
+}
+
+// ── VIRTUAL INSPECTIONS ────────────────────────────────────
+
+model Inspection {
+  id             String           @id @default(uuid()) @db.Uuid
+  property_id    String           @db.Uuid
+  // Who asked for the inspection. Nullable so deleting that user never
+  // blocks (or erases) the inspection record.
+  requested_by   String?          @db.Uuid
+  // Who carries it out (assigned by an admin). Null until assigned.
+  inspector_id   String?          @db.Uuid
+  status         InspectionStatus @default(requested)
+  scheduled_for  DateTime?
+  request_notes  String?
+  // How many times the admin has sent the report back for changes.
+  revision_count Int              @default(0)
+
+  // GPS check-in: where the inspector was when they started.
+  checked_in_at        DateTime?
+  check_in_latitude    Float?
+  check_in_longitude   Float?
+  check_in_distance_m  Float?
+  check_in_location_ok Boolean?
+
+  // The inspector's report.
+  summary          String?
+  condition_rating Int? // 1 (poor) to 5 (excellent)
+  started_at       DateTime?
+  submitted_at     DateTime?
+
+  // Admin review. Plain uuid (no relation), like DocumentVault.verified_by.
+  reviewed_by String?   @db.Uuid
+  reviewed_at DateTime?
+  review_note String?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // Restrict, not Cascade: inspection evidence must never vanish because a
+  // property was deleted. PropertyService.deleteProperty answers 409 instead.
+  property  Property                  @relation(fields: [property_id], references: [id], onDelete: Restrict)
+  requester User?                     @relation("inspection_requester", fields: [requested_by], references: [id], onDelete: SetNull)
+  inspector User?                     @relation("inspection_inspector", fields: [inspector_id], references: [id], onDelete: SetNull)
+  media     InspectionMedia[]
+  history   InspectionStatusHistory[]
+
+  @@index([property_id])
+  @@index([requested_by])
+  @@index([inspector_id, status])
+  @@index([status])
+  @@index([scheduled_for])
+  @@map("inspections")
+}
+
+model InspectionMedia {
+  id            String              @id @default(uuid()) @db.Uuid
+  inspection_id String              @db.Uuid
+  // Plain uuid (no relation): evidence must survive user deletion.
+  uploaded_by   String              @db.Uuid
+  media_type    InspectionMediaType
+
+  // Private (authenticated) Cloudinary asset, same pattern as DocumentVault.
+  // The permanent URL is never stored; temporary signed URLs are issued on read.
+  storage_object_id     String  @unique
+  storage_format        String?
+  storage_resource_type String
+  mime_type             String?
+  file_size             Int?
+
+  // Where and when the media was captured.
+  // latitude, longitude, altitude_m and captured_at are CLIENT-SUPPLIED claims.
+  // distance_from_property_m and location_verified are calculated by the SERVER.
+  latitude                 Float
+  longitude                Float
+  altitude_m               Float? // drone media
+  captured_at              DateTime
+  distance_from_property_m Float?
+  // true = within the allowed distance, false = outside it,
+  // null = could not be checked (the property has no coordinates).
+  location_verified        Boolean?
+  // When Cloudinary says the file arrived (server-verified, unlike captured_at).
+  provider_uploaded_at     DateTime?
+
+  caption    String?
+  created_at DateTime @default(now())
+
+  inspection Inspection @relation(fields: [inspection_id], references: [id], onDelete: Cascade)
+
+  @@index([inspection_id])
+  @@index([inspection_id, media_type])
+  @@map("inspection_media")
+}
+
+model InspectionStatusHistory {
+  id            String            @id @default(uuid()) @db.Uuid
+  inspection_id String            @db.Uuid
+  from_status   InspectionStatus?
+  to_status     InspectionStatus
+  // Plain uuid (no relation): the trail must survive user deletion.
+  changed_by    String            @db.Uuid
+  note          String?
+  created_at    DateTime          @default(now())
+
+  inspection Inspection @relation(fields: [inspection_id], references: [id], onDelete: Cascade)
+
+  @@index([inspection_id, created_at])
+  @@map("inspection_status_history")
+}
+
+// ── NOTIFICATION ───────────────────────────────────────────
+
+model Notification {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String   @db.Uuid
+  title      String
+  message    String
+  type       String
+  is_read    Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([is_read])
+  @@map("notifications")
+}
+
+// ── NEWSLETTER ─────────────────────────────────────────────
+
+model Newsletter {
+  id         String   @id @default(uuid()) @db.Uuid
+  user_id    String?  @unique @db.Uuid
+  email      String   @unique
+  created_at DateTime @default(now())
+
+  user User? @relation(fields: [user_id], references: [id])
+
+  @@map("newsletters")
+}
+
+// ════════════════════════════════════════════════════════════
+// 🆕 NEW MODELS FOR DELETION FEATURES
+// ════════════════════════════════════════════════════════════
+
+// ── DELETED EMAIL ──────────────────────────────────────────
+// Tracks all emails that have been deleted to prevent reuse
+
+model DeletedEmail {
+  id         String   @id @default(uuid()) @db.Uuid
+  email      String // not unique: an email can be deleted, re-registered and deleted again
+  user_id    String   @db.Uuid
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  deleted_by String // admin_id or 'user'
+  reason     String?
+  deleted_at DateTime @default(now())
+  created_at DateTime @default(now())
+
+  @@index([email])
+  @@index([user_id])
+  @@map("deleted_emails")
+}
+
+// ── AUDIT LOG ──────────────────────────────────────────────
+// Comprehensive audit trail for all admin actions
+
+// ── RETAINED IDENTITIES ────────────────────────────────────
+// Restricted compliance storage for identity fingerprints of deleted
+// accounts. Moved off the user / KYC rows on deletion so the person can
+// register and verify again as a new account; matches are flagged for
+// review, never copied onto the new account.
+model RetainedIdentity {
+  id            String   @id @default(uuid()) @db.Uuid
+  user_id       String   @db.Uuid // the deleted account
+  kind          String // 'bvn' | 'nin' | 'foreign_id'
+  identity_hash String
+  last4         String?
+  kyc_check_id  String?  @db.Uuid
+  retained_at   DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Restrict)
+
+  @@index([identity_hash])
+  @@index([user_id])
+  @@map("retained_identities")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  admin_id   String?  @db.Uuid // null when the user acted on their own account
+  admin      User?    @relation("admin_audit", fields: [admin_id], references: [id], onDelete: Restrict)
+  user_id    String   @db.Uuid
+  user       User     @relation("user_audit", fields: [user_id], references: [id])
+  action     String // 'DELETE_ACCOUNT', 'SUSPEND_USER', 'ACTIVATE_USER', etc.
+  type       String? // 'soft', 'hard'
+  reason     String?
+  details    Json? // Additional data like wallet balance, properties count, etc.
+  timestamp  DateTime @default(now())
+  created_at DateTime @default(now())
+
+  @@index([admin_id])
+  @@index([user_id])
+  @@index([action])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+// ── DELETION REQUEST ───────────────────────────────────────
+// User requests for account deletion (admin approval required)
+
+model DeletionRequest {
+  id           String    @id @default(uuid()) @db.Uuid
+  user_id      String    @db.Uuid
+  user         User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  email        String // Store original email
+  reason       String?
+  status       String    @default("pending") // pending, approved, rejected, cancelled
+  admin_id     String?   @db.Uuid
+  admin        User?     @relation("admin_deletion", fields: [admin_id], references: [id])
+  admin_notes  String?
+  requested_at DateTime  @default(now())
+  processed_at DateTime?
+  created_at   DateTime  @default(now())
+
+  @@index([user_id])
+  @@index([status])
+  @@map("deletion_requests")
+}

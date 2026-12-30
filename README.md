@@ -1,10 +1,13 @@
 
-
 # 🏡 DomyHeritage — Full-Stack Real Estate Platform
 
 A full-stack PropTech platform designed to simplify property discovery, rental applications, bookings, payments, and secure real estate transactions.
 
-\<p align="center">   \<strong>Frontend:\</strong> React · TypeScript · Vite   \<br>   \<strong>Backend:\</strong> NestJS · TypeScript · PostgreSQL · Prisma \</p>
+<p align="center">
+  <strong>Frontend:</strong> React · TypeScript · Vite
+  <br>
+  <strong>Backend:</strong> NestJS · TypeScript · PostgreSQL · Prisma
+</p>
 
 ---
 
@@ -60,6 +63,8 @@ This repository contains both the frontend and backend applications.
 domyheritage-backend/
 ├── frontend/          # React + TypeScript frontend
 ├── nest-backend/      # NestJS backend API
+├── scripts/
+├── config/
 └── README.md
 ```
 
@@ -93,6 +98,12 @@ To build the frontend:
 npm run build
 ```
 
+To run frontend lint checks:
+
+```bash
+npm run lint
+```
+
 ### 3. Set Up the Backend
 
 Open another terminal from the repository root:
@@ -106,8 +117,15 @@ Create a `.env` file using `.env.sample` and configure the required environment 
 
 ### 4. Database Setup
 
+Run Prisma migrations:
+
 ```bash
 npx prisma migrate dev
+```
+
+Generate the Prisma client:
+
+```bash
 npx prisma generate
 ```
 
@@ -119,7 +137,7 @@ npm run start:dev
 
 ## 📖 API Documentation
 
-Once the backend is running, access Swagger documentation at:
+Once the backend is running, access the Swagger API documentation at:
 
 ```text
 http://localhost:3000/api/docs
@@ -151,6 +169,6 @@ npm run build
 
 ---
 
-\<p align="center">
-&#x20; Built with ❤️ using React, NestJS, and TypeScript.
-\</p>
+<p align="center">
+  Built with ❤️ using React, NestJS, and TypeScript.
+</p>
